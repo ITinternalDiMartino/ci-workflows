@@ -330,7 +330,6 @@ jobs:
             --exclude=./.idea
             --exclude=./node_modules
             --exclude=./tests
-            --exclude=./docs
             --exclude=./docker
             --exclude=./.env
             --exclude=./storage
