@@ -112,11 +112,6 @@ on:
         required: false
         default: ""
         type: string
-      include-docs:
-        description: "Spedisce anche docs/ nella release, che di default resta fuori. Serve ai progetti che leggono file da docs/ mentre l'app gira (es. guide in markdown)"
-        required: false
-        default: false
-        type: boolean
       extra-excludes:
         description: "Percorsi aggiuntivi da escludere dall'archivio, uno per riga, ancorati con ./ (es. ./.superpowers)"
         required: false
@@ -325,7 +320,6 @@ jobs:
         env:
           ARCHIVE: ${{ steps.meta.outputs.archive }}
           EXTRA_EXCLUDES: ${{ inputs.extra-excludes }}
-          INCLUDE_DOCS: ${{ inputs.include-docs }}
         run: |
           EXCLUDES=(
             --exclude=./.git
@@ -344,9 +338,6 @@ jobs:
             --exclude=./_ide_helper.php
             --exclude=./_ide_helper_models.php
           )
-          if [ "$INCLUDE_DOCS" != "true" ]; then
-            EXCLUDES+=( --exclude=./docs )
-          fi
           while IFS= read -r pattern; do
             pattern="${pattern%$'\r'}"
             case "$pattern" in
@@ -368,7 +359,6 @@ jobs:
       - name: Verify archive contents
         env:
           ARCHIVE: ${{ steps.meta.outputs.archive }}
-          INCLUDE_DOCS: ${{ inputs.include-docs }}
         run: |
           tar -tzf "$RUNNER_TEMP/$ARCHIVE" > "$RUNNER_TEMP/contents.txt"
           echo "voci nell'archivio: $(wc -l < "$RUNNER_TEMP/contents.txt")"
@@ -386,11 +376,6 @@ jobs:
               exit 1
             fi
           done
-
-          if [ "$INCLUDE_DOCS" = "true" ] && ! grep -q '^\./docs/' "$RUNNER_TEMP/contents.txt"; then
-            echo "::error::include-docs è attivo ma docs/ manca nell'archivio"
-            exit 1
-          fi
           echo "contenuto verificato"
 
       - name: Upload release archive
