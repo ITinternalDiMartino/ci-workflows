@@ -441,3 +441,33 @@ server di test risponde anche in HTTPS):
 ```sh
 scripts/tests/release-smoke-test.test.sh
 ```
+
+# dependabot-checks-verdict.sh
+
+Decide se una PR di Dependabot si può unire guardando i suoi check. Lo usa la
+composite action `.github/actions/dependabot-merge-when-green`, chiamata dal
+workflow `dependabot-merge-when-green.yml`: l'action legge i check della PR ogni
+30 secondi e unisce quando il verdetto è `merge`. Serve perché sul piano GitHub
+Free i repository privati non hanno né auto-merge né check obbligatori (#106).
+
+Legge su stdin il JSON di `gh pr checks --json name,bucket,workflow` e stampa un
+verdetto:
+
+| Verdetto | Quando | Cosa fa l'action |
+| --- | --- | --- |
+| `merge` | almeno un check verde, gli altri verdi o saltati | unisce, solo se la PR punta ancora al commit letto |
+| `wait` | nessun check fallito, almeno uno in corso | rilegge |
+| `blocked` | almeno un check fallito o annullato | lascia la PR aperta, con un avviso |
+| `no-checks` | nessun check, o solo saltati | rilegge per 3 minuti, poi lascia la PR aperta |
+| `invalid` | l'input non è la lista attesa (exit 2) | rilegge per 3 minuti, poi fallisce |
+
+I check del workflow passato come argomento si ignorano: è il job che aspetta, ed
+è in corso finché aspetta.
+
+```sh
+gh pr checks <url> --json name,bucket,workflow | sh scripts/dependabot-checks-verdict.sh 'Dependabot Merge When Green'
+```
+
+La suite, `scripts/tests/dependabot-checks-verdict.test.sh`, ha un caso per ogni
+verdetto e gira in CI su ogni pull request (`check-workflows.yml`). In locale serve
+`jq`.

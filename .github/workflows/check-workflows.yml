@@ -4,7 +4,8 @@ name: Check workflows
 # gli errori di sintassi ed espressione, check-workflow-references.sh trova i
 # riferimenti a workflow rinominati o cancellati, la suite dello smoke test della
 # Release blocca una regressione nei verdetti prima che arrivi a un deploy, la
-# suite di setup-releases protegge i file che legacy e cleanup copiano e cancellano.
+# suite di setup-releases protegge i file che legacy e cleanup copiano e cancellano,
+# la suite di dependabot-checks-verdict protegge i verdetti che decidono un merge.
 on:
   pull_request:
   push:
@@ -81,3 +82,19 @@ jobs:
 
       - name: Run the suite
         run: scripts/tests/setup-releases.test.sh
+
+  dependabot-checks-verdict:
+    name: dependabot-checks-verdict
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      # Lo script gira nell'action con sh: shellcheck lo legge come POSIX sh, e la
+      # suite lo lancia con dash.
+      - name: Lint the script and its suite
+        run: shellcheck -s sh scripts/dependabot-checks-verdict.sh scripts/tests/dependabot-checks-verdict.test.sh
+
+      - name: Run the suite
+        run: scripts/tests/dependabot-checks-verdict.test.sh
