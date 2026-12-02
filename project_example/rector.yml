@@ -2,11 +2,6 @@ name: Rector check
 
 on:
   pull_request:
-    paths:
-      - "**/*.php"
-      - "rector.php"
-      - "composer.lock"
-      - ".github/workflows/rector.yml"
 
 permissions:
   contents: read
