@@ -2,7 +2,6 @@ name: Run Eslint
 
 on:
   pull_request:
-    branches-ignore: ["main", "dev"]
     paths:
       - "**/*.js"
       - "**/*.jsx"

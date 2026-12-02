@@ -2,7 +2,6 @@ name: Run Laravel Tests
 
 on:
   pull_request:
-    branches-ignore: ["main", "dev"]
     paths:
       - "**/*.php"
       - ".github/workflows/pest.yml"
