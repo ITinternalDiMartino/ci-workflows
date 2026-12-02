@@ -1,0 +1,62 @@
+# Configurazione di Dependabot per i progetti dell'organizzazione.
+#
+# Va copiata in .github/dependabot.yml, non in .github/workflows/.
+#
+# - Ogni settimana, per ogni ecosistema, Dependabot apre una PR con le minor e
+#   patch e una con le security updates; ogni major resta una PR separata.
+#   Il caller dependabot-merge-when-green unisce le minor e patch con i check verdi.
+# - Tenere solo gli ecosistemi di cui il progetto ha i manifest: npm con
+#   package.json, composer con composer.json. github-actions resta sempre.
+# - Nessun target-branch: le PR vanno sul branch di default del repository
+#   (dev nei progetti che lo hanno, altrimenti main).
+# - Nessun blocco registries: Dependabot raggiunge i pacchetti privati tramite la
+#   lista "Grant Dependabot access to private repositories" dell'organizzazione.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: "/"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      npm-minor-and-patch:
+        applies-to: version-updates
+        update-types:
+          - minor
+          - patch
+      npm-security:
+        applies-to: security-updates
+        patterns:
+          - "*"
+
+  - package-ecosystem: composer
+    directory: "/"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      composer-minor-and-patch:
+        applies-to: version-updates
+        update-types:
+          - minor
+          - patch
+      composer-security:
+        applies-to: security-updates
+        patterns:
+          - "*"
+
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      github-actions-minor-and-patch:
+        applies-to: version-updates
+        update-types:
+          - minor
+          - patch
+      github-actions-security:
+        applies-to: security-updates
+        patterns:
+          - "*"
