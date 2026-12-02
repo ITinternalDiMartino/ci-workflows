@@ -1,0 +1,55 @@
+name: dependabot-merge-when-green
+
+# Unisce le PR minor e patch di Dependabot quando tutti i loro check sono verdi.
+# Non usa l'auto-merge di GitHub: sul piano Free i repository privati non hanno
+# né "Allow auto-merge" né check obbligatori, quindi 'gh pr merge --auto' non
+# può funzionare (#106). Il job aspetta gli altri check del commit e decide con
+# scripts/dependabot-checks-verdict.sh.
+#
+# Il caller va lanciato da pull_request_target: è l'evento con cui il
+# GITHUB_TOKEN può scrivere sulle PR di Dependabot. Deve concedere anche
+# checks: read e statuses: read, oltre a pull-requests e contents in scrittura.
+on:
+  workflow_call:
+    inputs:
+      merge-method:
+        description: "merge, squash o rebase: deve essere fra quelli consentiti dal repository"
+        required: false
+        default: "merge"
+        type: string
+
+permissions:
+  pull-requests: write
+  contents: write
+  checks: read
+  statuses: read
+
+# Un commit nuovo sulla PR, per esempio un rebase di Dependabot, riparte da capo.
+concurrency:
+  group: ${{ github.workflow }}-dependabot-merge-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  merge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    if: ${{ github.actor == 'dependabot[bot]' }}
+    steps:
+      - name: Dependabot metadata
+        id: metadata
+        uses: dependabot/fetch-metadata@v3.1.0
+        with:
+          github-token: "${{ secrets.GITHUB_TOKEN }}"
+
+      # Le major restano a una persona: possono rompere senza che un check lo veda.
+      - name: Wait for the checks and merge
+        if: >-
+          steps.metadata.outputs.update-type == 'version-update:semver-minor' ||
+          steps.metadata.outputs.update-type == 'version-update:semver-patch'
+        uses: ITinternalDiMartino/ci-workflows/.github/actions/dependabot-merge-when-green@main
+        with:
+          pr-url: ${{ github.event.pull_request.html_url }}
+          head-sha: ${{ github.event.pull_request.head.sha }}
+          self-workflow: ${{ github.workflow }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          merge-method: ${{ inputs.merge-method }}
