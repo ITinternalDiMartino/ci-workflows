@@ -1,0 +1,13 @@
+name: Dependabot Merge When Green
+
+on: pull_request_target
+
+permissions:
+  pull-requests: write
+  contents: write
+  checks: read
+  statuses: read
+
+jobs:
+  dependabot:
+    uses: ITinternalDiMartino/ci-workflows/.github/workflows/dependabot-merge-when-green.yml@main

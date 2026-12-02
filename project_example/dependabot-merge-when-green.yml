@@ -1,0 +1,27 @@
+name: Dependabot Merge When Green
+
+# Unisce le PR minor e patch di Dependabot quando tutti i loro check sono verdi.
+# Le major restano aperte per una persona.
+#
+# - pull_request_target è l'evento con cui il GITHUB_TOKEN può scrivere sulle
+#   PR di Dependabot. Il workflow agisce solo se le apre Dependabot, quindi
+#   qui non servono filtri di branch o di paths.
+# - Una PR su cui nessun check parte (per i paths dei caller) resta aperta: va
+#   unita a mano.
+# - Il merge fatto con il GITHUB_TOKEN non lancia i workflow 'on: push' del
+#   branch di destinazione. Il deploy è manuale e non ne risente.
+# - merge-method deve essere fra quelli consentiti nelle impostazioni del
+#   repository.
+on: pull_request_target
+
+permissions:
+  pull-requests: write
+  contents: write
+  checks: read
+  statuses: read
+
+jobs:
+  dependabot:
+    uses: ITinternalDiMartino/ci-workflows/.github/workflows/dependabot-merge-when-green.yml@main
+    # with:
+    #   merge-method: merge   # default merge; squash o rebase
