@@ -1,0 +1,100 @@
+name: Dependabot merge when green
+description: >-
+  Waits for the other checks of a Dependabot pull request and merges it when they
+  are all green, through the verdicts of scripts/dependabot-checks-verdict.sh. It
+  does not rely on GitHub auto-merge, which private repositories on GitHub Free
+  do not have.
+
+inputs:
+  pr-url:
+    description: "URL della PR da unire"
+    required: true
+  head-sha:
+    description: >-
+      Commit di cui si leggono i check: il merge avviene solo se la PR punta ancora
+      a questo commit
+    required: true
+  self-workflow:
+    description: >-
+      Nome del workflow che chiama l'action: i suoi check si ignorano, perché è in
+      corso finché aspetta gli altri
+    required: true
+  github-token:
+    description: "Token con pull-requests: write, contents: write, checks: read e statuses: read"
+    required: true
+  merge-method:
+    description: "merge, squash o rebase: deve essere fra quelli consentiti dal repository"
+    required: false
+    default: "merge"
+  grace-seconds:
+    description: >-
+      Per quanto tempo una PR senza check aspetta che ne compaia uno: i check
+      partono con lo stesso evento, ma possono comparire in ritardo
+    required: false
+    default: "180"
+  interval-seconds:
+    description: "Pausa fra due letture dei check"
+    required: false
+    default: "30"
+
+runs:
+  using: composite
+  steps:
+    - name: Wait for the checks and merge
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        PR_URL: ${{ inputs.pr-url }}
+        HEAD_SHA: ${{ inputs.head-sha }}
+        SELF_WORKFLOW: ${{ inputs.self-workflow }}
+        MERGE_METHOD: ${{ inputs.merge-method }}
+        GRACE: ${{ inputs.grace-seconds }}
+        INTERVAL: ${{ inputs.interval-seconds }}
+      run: |
+        case "$MERGE_METHOD" in
+          merge | squash | rebase) ;;
+          *) echo "::error title=merge-method non valido::'$MERGE_METHOD': usa merge, squash o rebase."; exit 1 ;;
+        esac
+
+        VERDICT_SCRIPT="$GITHUB_ACTION_PATH/../../../scripts/dependabot-checks-verdict.sh"
+        start=$(date +%s)
+
+        while :; do
+          elapsed=$(( $(date +%s) - start ))
+
+          # gh pr checks esce con 8 se ci sono check in corso e con 1 se non ce
+          # n'è nessuno: conta solo il JSON. Senza output vale come lista vuota.
+          checks=$(gh pr checks "$PR_URL" --json name,bucket,workflow 2> /dev/null) || true
+          [ -n "$checks" ] || checks='[]'
+          verdict=$(printf '%s' "$checks" | sh "$VERDICT_SCRIPT" "$SELF_WORKFLOW") || true
+
+          case "$verdict" in
+            merge)
+              gh pr merge "$PR_URL" "--$MERGE_METHOD" --match-head-commit "$HEAD_SHA"
+              echo "Check verdi: PR unita con $MERGE_METHOD (commit $HEAD_SHA)." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+              ;;
+            blocked)
+              echo "::warning title=PR non unita::almeno un check è fallito o è stato annullato."
+              echo "Almeno un check è fallito o è stato annullato: la PR resta aperta." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+              ;;
+            no-checks)
+              if [ "$elapsed" -ge "$GRACE" ]; then
+                echo "::warning title=PR non unita::nessun check ha verificato il commit in ${GRACE}s."
+                echo "Nessun check ha verificato il commit: la PR resta aperta." >> "$GITHUB_STEP_SUMMARY"
+                exit 0
+              fi
+              ;;
+            wait) ;;
+            *)
+              if [ "$elapsed" -ge "$GRACE" ]; then
+                echo "::error title=Check illeggibili::gh pr checks non restituisce la lista attesa: $checks"
+                exit 1
+              fi
+              ;;
+          esac
+
+          echo "verdetto '$verdict' dopo ${elapsed}s: nuova lettura fra ${INTERVAL}s"
+          sleep "$INTERVAL"
+        done
