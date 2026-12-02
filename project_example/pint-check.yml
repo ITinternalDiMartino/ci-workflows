@@ -2,7 +2,6 @@ name: Pint check
 
 on:
   pull_request:
-    branches-ignore: ["main", "dev"]
     paths:
       - "**/*.php"
       - "pint.json"

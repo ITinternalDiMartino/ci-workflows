@@ -2,7 +2,6 @@ name: Pest Packages
 
 on:
   pull_request:
-    # i pacchetti aprono le PR verso main: nessun branches-ignore
     paths:
       - "src/**"
       - "tests/**"
