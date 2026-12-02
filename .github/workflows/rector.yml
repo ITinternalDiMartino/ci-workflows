@@ -1,0 +1,92 @@
+name: Rector
+
+# Fallisce quando Rector propone almeno una modifica: --dry-run non scrive mai sui
+# file, e il token del job può solo leggere il repository.
+on:
+  workflow_call:
+    inputs:
+      php-version:
+        description: "Versione PHP da usare"
+        required: false
+        default: "8.4"
+        type: string
+      rector-config:
+        description: "Percorso del file di configurazione Rector"
+        required: false
+        default: "rector.php"
+        type: string
+    secrets:
+      GH_TOKEN:
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-rector-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rector:
+    name: Rector
+    runs-on: ubuntu-latest
+    # Il primo run, senza cache, analizza tutto il codice ed è lento.
+    timeout-minutes: 10
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ inputs.php-version }}
+          coverage: none
+
+      - name: Configure authentication for private dependencies
+        uses: ITinternalDiMartino/ci-workflows/.github/actions/private-deps-auth@main
+        with:
+          token: ${{ secrets.GH_TOKEN }}
+
+      - name: Install composer dependencies
+        uses: ramsey/composer-install@v4
+
+      # Serve solo se il rector.php del progetto mette la cache in build/rector, con
+      # ->withCache(cacheDirectory: 'build/rector'): Rector non ha un'opzione da riga di
+      # comando per la cartella, così come PHPStan prende tmpDir dalla configurazione.
+      # Rector invalida da sé i file cambiati, quindi basta ripartire dall'ultima cache.
+      - name: Restore Rector cache
+        uses: actions/cache/restore@v6
+        with:
+          path: build/rector
+          key: rector-${{ runner.os }}-php${{ inputs.php-version }}-${{ github.sha }}
+          restore-keys: rector-${{ runner.os }}-php${{ inputs.php-version }}-
+
+      # Il formato github, che mostra le modifiche come annotazioni sulla PR, esiste da
+      # Rector 2.0.10 (rectorphp/rector-src#6747) ed è stato tolto nella 2.9.0
+      # (rectorphp/rector-src#8953): fuori da quell'intervallo resta l'output testuale.
+      - name: Choose the output format
+        id: format
+        run: |
+          version="$(./vendor/bin/rector --version | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1 || true)"
+          at_least() { [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | head -n 1)" = "$2" ]; }
+          format=console
+          if [ -n "$version" ] && at_least "$version" 2.0.10 && ! at_least "$version" 2.9.0; then
+            format=github
+          fi
+          echo "Rector ${version:-di versione sconosciuta}: formato $format"
+          echo "format=$format" >>"$GITHUB_OUTPUT"
+
+      - name: Run Rector
+        env:
+          RECTOR_CONFIG: ${{ inputs.rector-config }}
+          OUTPUT_FORMAT: ${{ steps.format.outputs.format }}
+        run: ./vendor/bin/rector process --dry-run --no-progress-bar --config="$RECTOR_CONFIG" --output-format="$OUTPUT_FORMAT"
+
+      # Si salva anche quando Rector propone modifiche e il job fallisce: è proprio la PR
+      # da correggere a rigirare, e senza cache ogni suo push ripartirebbe da zero.
+      - name: Save Rector cache
+        if: always() && hashFiles('build/rector/**') != ''
+        uses: actions/cache/save@v6
+        with:
+          path: build/rector
+          key: rector-${{ runner.os }}-php${{ inputs.php-version }}-${{ github.sha }}

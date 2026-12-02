@@ -1,0 +1,23 @@
+name: Rector check
+
+on:
+  pull_request:
+    paths:
+      - "**/*.php"
+      - "rector.php"
+      - "composer.lock"
+      - ".github/workflows/rector.yml"
+
+permissions:
+  contents: read
+
+# La cache tra un run e l'altro funziona solo se rector.php ha
+# ->withCache(cacheDirectory: 'build/rector'); build/ va in .gitignore.
+jobs:
+  rector:
+    uses: ITinternalDiMartino/ci-workflows/.github/workflows/rector.yml@main
+    with:
+      # la versione del PHP del dominio: va allineata al server
+      php-version: "8.4"
+    secrets:
+      GH_TOKEN: ${{ secrets.GH_TOKEN }}
