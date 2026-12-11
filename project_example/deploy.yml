@@ -7,9 +7,12 @@ name: Deploy
 #   - scripts/setup-environment.sh crea l'Environment con vars e secret.
 # GH_TOKEN va creato a parte, di solito come secret dell'organizzazione.
 #
+# Il deploy parte solo da un Tag di versione, e il nome del tag decide
+# l'ambiente: vX.Y.Z-rc.N va in QAT, vX.Y.Z va in produzione. Un branch o un
+# tag con un altro nome ferma il run con un errore invece di indovinare.
+#
 # Su un progetto migrato il primo deploy va fatto sullo stesso commit già in
-# produzione: da Actions, "Run workflow" su un branch o un tag che punta a quel
-# commit.
+# produzione: da Actions, "Run workflow" su un tag che punta a quel commit.
 
 on:
   workflow_dispatch:
@@ -18,8 +21,32 @@ permissions:
   contents: read
 
 jobs:
+  target:
+    runs-on: ubuntu-latest
+    outputs:
+      environment: ${{ steps.resolve.outputs.environment }}
+    steps:
+      - id: resolve
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [ "$REF_TYPE" != "tag" ]; then
+            echo "::error::il deploy parte solo da un tag vX.Y.Z-rc.N (QAT) o vX.Y.Z (produzione), mentre il run è partito dal branch '$REF_NAME'"
+            exit 1
+          fi
+          if [[ "$REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$ ]]; then
+            echo "environment=qat" >> "$GITHUB_OUTPUT"
+          elif [[ "$REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "environment=production" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::il tag '$REF_NAME' non è né vX.Y.Z-rc.N (QAT) né vX.Y.Z (produzione)"
+            exit 1
+          fi
+
   qat:
-    if: github.ref_name != 'main'
+    needs: target
+    if: needs.target.outputs.environment == 'qat'
     uses: ITinternalDiMartino/ci-workflows/.github/workflows/laravel-projects-deploy.yml@main
     with:
       environment: qat
@@ -44,7 +71,8 @@ jobs:
       SSH_PORT: ${{ secrets.SSH_PORT }}
 
   production:
-    if: github.ref_name == 'main'
+    needs: target
+    if: needs.target.outputs.environment == 'production'
     uses: ITinternalDiMartino/ci-workflows/.github/workflows/laravel-projects-deploy.yml@main
     with:
       environment: production

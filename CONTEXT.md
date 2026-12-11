@@ -18,6 +18,10 @@ _Avoid_: release attiva, symlink
 Ciò che sopravvive alle Release, come `.env` e `storage`, e che ogni Release collega invece di contenere.
 _Avoid_: persistente, comune
 
+**Tag di versione**:
+Il tag git da cui parte un deploy; il suo nome decide l'ambiente: `vX.Y.Z-rc.N` va in QAT, `vX.Y.Z` va in produzione.
+_Avoid_: tag di release, versione
+
 ### Smoke test della Release
 
 **Smoke test della Release**:
