@@ -1,0 +1,25 @@
+name: Frontend build
+
+on:
+  pull_request:
+    paths:
+      - "resources/**"
+      - "package.json"
+      - "package-lock.json"
+      - "vite.config.*"
+      - "postcss.config.*"
+      - "tailwind.config.*"
+      - "tsconfig.json"
+      - ".github/workflows/frontend-build.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  frontend-build:
+    uses: ITinternalDiMartino/ci-workflows/.github/workflows/frontend-build.yml@main
+    with:
+      # la versione del PHP del dominio: va allineata al server
+      php-version: "8.4"
+    secrets:
+      GH_TOKEN: ${{ secrets.GH_TOKEN }}
