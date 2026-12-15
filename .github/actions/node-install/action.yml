@@ -1,0 +1,33 @@
+name: Node install
+description: >-
+  Sets up Node.js with the npm cache, lets npm fetch the dependencies hosted on
+  private repositories of the organisation, and installs the project's Node
+  dependencies with npm ci. The calling job checks out the code first.
+
+inputs:
+  node-version:
+    description: "Versione di Node.js"
+    required: false
+    default: "22"
+  token:
+    description: "Token con lettura sui repository privati dell'organizzazione"
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Setup Node.js
+      uses: actions/setup-node@v7
+      with:
+        node-version: ${{ inputs.node-version }}
+        cache: npm
+
+    - name: Configure authentication for private dependencies
+      uses: ITinternalDiMartino/ci-workflows/.github/actions/private-deps-auth@main
+      with:
+        token: ${{ inputs.token }}
+
+    - name: Install Node dependencies
+      shell: bash
+      run: npm ci
