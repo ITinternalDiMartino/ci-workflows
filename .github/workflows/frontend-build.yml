@@ -1,0 +1,67 @@
+name: Frontend build
+
+# Compila il frontend del progetto e fallisce quando la compilazione si rompe.
+# Esiste a parte da pest.yml, che compila anch'esso, perché i progetti lanciano i
+# test PHP solo sulle PR che toccano file PHP: una PR solo frontend, come un
+# aggiornamento npm di Dependabot, altrimenti non verrebbe mai compilata.
+on:
+  workflow_call:
+    inputs:
+      node-version:
+        description: "Versione di Node.js"
+        required: false
+        default: "22"
+        type: string
+      php-version:
+        description: "Versione PHP usata per generare i file di Wayfinder"
+        required: false
+        default: "8.3"
+        type: string
+      generate-wayfinder:
+        description: "Genera i file TypeScript di Wayfinder prima della compilazione. Si applica solo se il progetto richiede `laravel/wayfinder` in composer.json"
+        required: false
+        default: true
+        type: boolean
+      build-script:
+        description: "Script npm che compila il frontend"
+        required: false
+        default: "build"
+        type: string
+    secrets:
+      GH_TOKEN:
+        description: "Token per le dipendenze ospitate su repository privati dell'organizzazione"
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-frontend-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  frontend-build:
+    name: Frontend build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Install Node dependencies
+        uses: ITinternalDiMartino/ci-workflows/.github/actions/node-install@main
+        with:
+          node-version: ${{ inputs.node-version }}
+          token: ${{ secrets.GH_TOKEN }}
+
+      - name: Generate Wayfinder files
+        uses: ITinternalDiMartino/ci-workflows/.github/actions/wayfinder-generate@main
+        with:
+          php-version: ${{ inputs.php-version }}
+          enabled: ${{ inputs.generate-wayfinder }}
+
+      - name: Build frontend
+        env:
+          BUILD_SCRIPT: ${{ inputs.build-script }}
+        run: npm run "$BUILD_SCRIPT"

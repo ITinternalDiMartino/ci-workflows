@@ -1,0 +1,64 @@
+name: Wayfinder generate
+description: >-
+  Generates the TypeScript files of Laravel Wayfinder, which are gitignored and
+  without which the imports from @/actions and @/routes do not resolve. Skips
+  everything, PHP and Composer included, when the project does not require
+  laravel/wayfinder. Runs after private-deps-auth (or node-install), since
+  composer install may need the private dependencies.
+
+inputs:
+  php-version:
+    description: "Versione PHP usata per generare i file di Wayfinder"
+    required: false
+    default: "8.3"
+  enabled:
+    description: "\"false\" salta la generazione anche se il progetto usa Wayfinder"
+    required: false
+    default: "true"
+
+runs:
+  using: composite
+  steps:
+    # I file che Wayfinder scrive in resources/js/{actions,routes,wayfinder} sono in
+    # gitignore: in sviluppo li rigenera il plugin Vite, ma sul runner mancano del tutto.
+    # I progetti che non usano Wayfinder (es. quelli con Ziggy) non hanno il comando
+    # `wayfinder:generate`: per loro la generazione, e con lei PHP e Composer, si salta.
+    - name: Detect Wayfinder
+      id: wayfinder
+      shell: bash
+      env:
+        GENERATE_WAYFINDER: ${{ inputs.enabled }}
+      run: |
+        if [ "$GENERATE_WAYFINDER" != "true" ]; then
+          echo "enabled=false" >> "$GITHUB_OUTPUT"
+        elif jq -e '((.require // {}) + (."require-dev" // {})) | has("laravel/wayfinder")' composer.json > /dev/null 2>&1; then
+          echo "enabled=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "::notice::laravel/wayfinder non è tra le dipendenze di composer.json: generazione dei file Wayfinder saltata."
+          echo "enabled=false" >> "$GITHUB_OUTPUT"
+        fi
+
+    - name: Setup PHP
+      if: ${{ steps.wayfinder.outputs.enabled == 'true' }}
+      uses: shivammathur/setup-php@v2
+      with:
+        php-version: ${{ inputs.php-version }}
+        coverage: none
+
+    - name: Install composer dependencies
+      if: ${{ steps.wayfinder.outputs.enabled == 'true' }}
+      uses: ramsey/composer-install@v4
+
+    - name: Generate Wayfinder files
+      if: ${{ steps.wayfinder.outputs.enabled == 'true' }}
+      shell: bash
+      run: |
+        # artisan legge la configurazione all'avvio: senza .env e senza APP_KEY il
+        # comando non arriva a registrare le rotte da cui ricava i file.
+        if [ ! -f .env ] && [ -f .env.example ]; then
+          cp .env.example .env
+        fi
+        php artisan key:generate --force
+        # `--with-form` allinea l'output a `formVariants: true` del plugin Vite: su un
+        # progetto che non usa le varianti form aggiunge solo righe che nessuno importa.
+        php artisan wayfinder:generate --with-form
