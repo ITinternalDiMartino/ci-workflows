@@ -190,6 +190,36 @@ sito_url() {
   printf '%s' "${u%/}"
 }
 
+# Vero se l'URL indica la macchina stessa: localhost, 127.x, 0.0.0.0, [::1]. È
+# il valore che resta nel .env copiato da quello di sviluppo.
+url_locale() {
+  h="${1#*://}"; h="${h%%/*}"
+  case "$h" in '['*) h="${h%%]*}]" ;; *) h="${h%%:*}" ;; esac
+  case "$(printf '%s' "$h" | tr '[:upper:]' '[:lower:]')" in
+    localhost | *.localhost | 127.* | 0.0.0.0 | '[::1]') return 0 ;;
+  esac
+  return 1
+}
+
+# Il suggerimento per --url: su cPanel la cartella ha di solito il nome del dominio.
+url_suggerito() {
+  case "${BASE##*/}" in *.*) printf 'https://%s' "${BASE##*/}" ;; *) printf 'https://dominio.it' ;; esac
+}
+
+# Imposta URL per le fasi che interrogano il sito, o si ferma prima di toccare
+# qualunque cosa. Con un APP_URL locale le sonde raggiungerebbero il vhost
+# predefinito del server, e l'errore darebbe la colpa al document root. Un --url
+# locale invece è una scelta esplicita, e si rispetta.
+richiedi_url() {
+  URL="$(sito_url)"
+  [ -n "$URL" ] || muori "URL del sito non noto: APP_URL assente nel .env. Rilancia aggiungendo --url con l'indirizzo pubblico, es. --url $(url_suggerito). Non ho modificato niente"
+  if [ -z "$URL_OPT" ] && url_locale "$URL"; then
+    muori "APP_URL in $(env_file) è $URL: è un indirizzo locale, non quello pubblico del sito, quindi le sonde non raggiungerebbero il dominio.
+  Rilancia aggiungendo --url con l'indirizzo pubblico, es. --url $(url_suggerito), oppure correggi APP_URL nel .env.
+  Non ho modificato niente"
+  fi
+}
+
 # Segni che il sito piatto è ancora nella home. Bastano due indizi: artisan e il
 # front controller sono in ogni progetto Laravel e in nessuna delle directory
 # del layout nuovo.
@@ -549,6 +579,9 @@ recon() {
   sezione "document root"
   URL="$(sito_url)"
   kv "URL del sito" "${URL:-non noto (APP_URL assente, passalo con --url)}"
+  if [ -z "$URL_OPT" ] && url_locale "$URL"; then
+    nota "APP_URL è un indirizzo locale, non quello pubblico: correggilo nel .env, o passa --url (es. --url $(url_suggerito)) a shared, legacy e cleanup"
+  fi
   if [ -n "$DOM_ROOT" ]; then
     kv "document root (uapi)" "$DOM_ROOT"
     if [ "$DOM_ROOT" != "$BASE/current/public" ]; then
@@ -595,6 +628,10 @@ bridge() {
   # La home, non l'health path: qui conta che il visitatore non veda differenze,
   # e un sito piatto spesso non ha ancora /up.
   URL="$(sito_url)"
+  if [ -z "$URL_OPT" ] && url_locale "$URL"; then
+    nota "APP_URL è $URL, un indirizzo locale: per la sonda serve --url, es. --url $(url_suggerito)"
+    URL=''
+  fi
   prima=''
   if [ -n "$URL" ] && command -v curl > /dev/null 2>&1; then
     prima="$(release_smoke_codice "$URL/" none 2> /dev/null)"
@@ -629,8 +666,7 @@ bridge() {
 #   file di BASE/current/public. Solo DOCUMENT_ROOT li distingue.
 sonde_document_root() {
   richiedi_curl
-  URL="$(sito_url)"
-  [ -n "$URL" ] || muori "URL del sito non noto: APP_URL assente nel .env, passalo con --url"
+  richiedi_url
   https_dal_module
   say "sonde su $URL"
 
@@ -660,7 +696,7 @@ sonde_document_root() {
       case "$cp" in
         3??) muori "la sonda pubblica riceve un redirect (HTTP $cp): controlla l'URL delle sonde ($URL) o passalo con --url. Non ho creato niente" ;;
       esac
-      muori "la sonda pubblica non risponde (HTTP ${cp:-000}): il dominio non serve $BASE/current/public. Non ho creato niente"
+      muori "la sonda pubblica non risponde su $URL (HTTP ${cp:-000}). O $URL non è l'indirizzo pubblico del sito (passa quello giusto con --url), o il dominio non serve $BASE/current/public (controlla il document root nel pannello). Non ho creato niente"
       ;;
   esac
   dr="${vp#"$tp|"}"; dr="${dr%/}"
@@ -821,8 +857,7 @@ legacy() {
     || muori "$BASE/.env e $BASE/storage non puntano a shared/: prima shared"
   originali_in_home || muori "in $BASE non c'è più il sito piatto"
   richiedi_curl
-  URL="$(sito_url)"
-  [ -n "$URL" ] || muori "URL del sito non noto: APP_URL assente in shared/.env, passalo con --url"
+  richiedi_url
   https_dal_module
 
   RIPRESA=''
@@ -960,8 +995,7 @@ cleanup() {
   [ -f "$ARCHIVIO" ] || muori "manca $ARCHIVIO: senza archivio non cancello niente"
   originali_in_home || gia_fatto "in $BASE non ci sono più i file originali"
   richiedi_curl
-  URL="$(sito_url)"
-  [ -n "$URL" ] || muori "URL del sito non noto: APP_URL assente in shared/.env, passalo con --url"
+  richiedi_url
   https_dal_module
 
   smoke_release "$LEGACY" || muori "lo smoke test non è verde: cleanup non cancella niente"

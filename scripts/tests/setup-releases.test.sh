@@ -1,5 +1,6 @@
 #!/bin/sh
-# Suite delle fasi legacy e cleanup di scripts/setup-releases.sh.
+# Suite delle fasi legacy e cleanup di scripts/setup-releases.sh, e del controllo
+# di un APP_URL locale, che vale anche per shared.
 #
 # Lancia lo script come in produzione, concatenato a un module e inviato su
 # stdin a 'sh -s', contro un sito piatto finto in una directory temporanea. Il
@@ -86,8 +87,10 @@ fresh_site() {
 }
 
 # Lancia una fase come la lancia il README, con lo stub al posto del module.
+# Gli argomenti dopo la fase sono opzioni in più.
 fase() {
-  OUT="$(cat "$STUB" "$SCRIPT" | "$TEST_SHELL" -s -- "$1" --from-existing "$BASE" --no-color --timeout 1 2>&1)"
+  nome_fase="$1"; shift
+  OUT="$(cat "$STUB" "$SCRIPT" | "$TEST_SHELL" -s -- "$nome_fase" --from-existing "$BASE" --no-color --timeout 1 "$@" 2>&1)"
   RC=$?
 }
 
@@ -240,6 +243,48 @@ test_cleanup_refuses_when_entry_missing_from_release() {
   expect_rc 1
   expect_out "'app' è nell'archivio ma non in"
   expect_file "$BASE/artisan"
+}
+
+# --- APP_URL locale ------------------------------------------------------------
+
+# Il .env copiato da sviluppo: le sonde finirebbero sul vhost predefinito.
+test_local_app_url_is_reported_before_probing() {
+  for u in http://localhost http://LOCALHOST:8000/ https://app.localhost http://127.0.0.1:8000 'http://[::1]:80'; do
+    for f in shared legacy cleanup; do
+      fresh_site
+      case "$f" in
+        shared) rm "$BASE/.env" "$BASE/storage"; mv "$BASE/shared/.env" "$BASE/.env"
+          mv "$BASE/shared/storage" "$BASE/storage"; rm -r "$BASE/shared" "$BASE/releases" "$BASE/tmp"
+          env="$BASE/.env" ;;
+        cleanup) fase legacy; expect_rc 0; env="$BASE/shared/.env" ;;
+        *) env="$BASE/shared/.env" ;;
+      esac
+      printf 'APP_URL=%s\nAPP_KEY=base64:x\n' "$u" > "$env"
+      fase "$f"
+      expect_rc 1
+      expect_out "APP_URL in $env è ${u%/}: è un indirizzo locale"
+      expect_out "Rilancia aggiungendo --url"
+      expect_file "$BASE/artisan"
+      expect_absent "$BASE/__probe-root.txt"
+      [ "$f" != shared ] || expect_absent "$BASE/shared"
+      [ "$f" != legacy ] || expect_absent "$BASE/releases/000-legacy"
+    done
+  done
+}
+
+test_url_option_overrides_local_app_url() {
+  fresh_site
+  printf 'APP_URL=http://localhost\nAPP_KEY=base64:x\n' > "$BASE/shared/.env"
+  fase legacy --url https://sito.test
+  expect_rc 0
+  expect_out "https://sito.test/up -> 200"
+}
+
+test_domain_starting_with_localhost_is_not_local() {
+  fresh_site
+  printf 'APP_URL=https://localhost.sito.test\nAPP_KEY=base64:x\n' > "$BASE/shared/.env"
+  fase legacy
+  expect_rc 0
 }
 
 # --- esecuzione ---------------------------------------------------------------
