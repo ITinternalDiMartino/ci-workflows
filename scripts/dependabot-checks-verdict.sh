@@ -1,8 +1,8 @@
 #!/bin/sh
 # Decide se una PR di Dependabot si può unire, dai suoi check.
 #
-# Legge su stdin il JSON di 'gh pr checks --json name,bucket,workflow' e stampa
-# uno fra:
+# Legge su stdin la lista di dependabot-checks-list.sh, [{name, bucket, workflow}],
+# e stampa uno fra:
 #   merge      almeno un check verde, gli altri verdi o saltati
 #   wait       nessun check fallito, almeno uno ancora in corso
 #   blocked    almeno un check fallito o annullato

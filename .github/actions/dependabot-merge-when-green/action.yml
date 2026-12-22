@@ -56,17 +56,22 @@ runs:
           *) echo "::error title=merge-method non valido::'$MERGE_METHOD': usa merge, squash o rebase."; exit 1 ;;
         esac
 
-        VERDICT_SCRIPT="$GITHUB_ACTION_PATH/../../../scripts/dependabot-checks-verdict.sh"
+        SCRIPTS="$GITHUB_ACTION_PATH/../../../scripts"
+        COMMIT_API="repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA"
         start=$(date +%s)
 
         while :; do
           elapsed=$(( $(date +%s) - start ))
 
-          # gh pr checks esce con 8 se ci sono check in corso e con 1 se non ce
-          # n'è nessuno: conta solo il JSON. Senza output vale come lista vuota.
-          checks=$(gh pr checks "$PR_URL" --json name,bucket,workflow 2> /dev/null) || true
-          [ -n "$checks" ] || checks='[]'
-          verdict=$(printf '%s' "$checks" | sh "$VERDICT_SCRIPT" "$SELF_WORKFLOW") || true
+          # Una lettura fallita lascia vuoto l'output: il verdetto è 'invalid', non
+          # 'no-checks', e l'errore resta nel log.
+          checks=$(
+            {
+              gh api --paginate --slurp "$COMMIT_API/check-runs?per_page=100" &&
+                gh api --paginate --slurp "$COMMIT_API/status?per_page=100"
+            } | sh "$SCRIPTS/dependabot-checks-list.sh" "$GITHUB_RUN_ID" "$SELF_WORKFLOW"
+          ) || checks=''
+          verdict=$(printf '%s' "$checks" | sh "$SCRIPTS/dependabot-checks-verdict.sh" "$SELF_WORKFLOW") || true
 
           case "$verdict" in
             merge)
@@ -89,7 +94,7 @@ runs:
             wait) ;;
             *)
               if [ "$elapsed" -ge "$GRACE" ]; then
-                echo "::error title=Check illeggibili::gh pr checks non restituisce la lista attesa: $checks"
+                echo "::error title=Check illeggibili::le API dei check non restituiscono la lista attesa: $checks"
                 exit 1
               fi
               ;;

@@ -451,7 +451,7 @@ workflow `dependabot-merge-when-green.yml`: l'action legge i check della PR ogni
 30 secondi e unisce quando il verdetto è `merge`. Serve perché sul piano GitHub
 Free i repository privati non hanno né auto-merge né check obbligatori (#106).
 
-Legge su stdin il JSON di `gh pr checks --json name,bucket,workflow` e stampa un
+Legge su stdin la lista preparata da `dependabot-checks-list.sh` e stampa un
 verdetto:
 
 | Verdetto | Quando | Cosa fa l'action |
@@ -466,8 +466,18 @@ I check del workflow passato come argomento si ignorano: è il job che aspetta, 
 è in corso finché aspetta.
 
 ```sh
-gh pr checks <url> --json name,bucket,workflow | sh scripts/dependabot-checks-verdict.sh 'Dependabot Merge When Green'
+{
+  gh api --paginate --slurp "repos/<repo>/commits/<sha>/check-runs?per_page=100"
+  gh api --paginate --slurp "repos/<repo>/commits/<sha>/status?per_page=100"
+} | sh scripts/dependabot-checks-list.sh <run-id> 'Dependabot Merge When Green' |
+  sh scripts/dependabot-checks-verdict.sh 'Dependabot Merge When Green'
 ```
+
+`dependabot-checks-list.sh` sostituisce `gh pr checks`, che per il nome del
+workflow ha bisogno di `actions: read`: nei repository privati, senza quel
+permesso, fallisce. Le due API chiedono solo `checks: read` e `statuses: read`,
+che i caller concedono già. La sua suite è
+`scripts/tests/dependabot-checks-list.test.sh`.
 
 La suite, `scripts/tests/dependabot-checks-verdict.test.sh`, ha un caso per ogni
 verdetto e gira in CI su ogni pull request (`check-workflows.yml`). In locale serve
