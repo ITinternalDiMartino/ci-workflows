@@ -53,7 +53,7 @@ ognuna è un comando a sé.
 
 | opzione | quando serve | default |
 |---|---|---|
-| `--url https://dominio.it` | se `APP_URL` nel `.env` non è l'indirizzo pubblico del sito (es. `http://localhost`), oppure in `--new` prima che il `.env` esista. Un `APP_URL` in `http://` su un dominio che reindirizza allo stesso indirizzo in `https://` non serve correggerlo: le sonde passano da sole a `https://` | `APP_URL` del `.env` |
+| `--url https://dominio.it` | se `APP_URL` nel `.env` non è l'indirizzo pubblico del sito, oppure in `--new` prima che il `.env` esista. Un `APP_URL` in `http://` su un dominio che reindirizza allo stesso indirizzo in `https://` non serve correggerlo: le sonde passano da sole a `https://`. Con un `APP_URL` locale (`localhost`, `127.x`) `shared`, `legacy` e `cleanup` si fermano subito e chiedono `--url` | `APP_URL` del `.env` |
 | `--php-bin /opt/cpanel/ea-php84/root/usr/bin/php` | in `recon`, per verificare un `PHP_BIN` preciso, o quando `recon` dice che non riesce a determinarlo | il PHP del dominio |
 | `--health-path /login` | lo stesso `health-path` del `deploy.yml`, se non è `/up`. Il criterio è quello dello smoke test del deploy: l'health path deve rispondere 200 e la home sotto 400 | `/up` |
 | `--timeout 300` | se lo smoke test di `legacy` o `cleanup` scade prima che PHP veda la release | `150` secondi |
@@ -384,10 +384,11 @@ non ha cancellato niente e si rilancia. Una fase su uno stato già completo dice
 - **Non cancella `current` se è una directory.**
 - **Non cancella `shared/000-legacy.tar.gz`.**
 - **Non crea dominio, database, chiave SSH né `deploy.yml`.**
-- **Nessuna suite di test per `recon`, `bridge`, `shared` e `vars`**: lo script
+- **Nessuna suite di test per `recon`, `bridge`, `shared` e `vars`**, a parte il
+  controllo di un `APP_URL` locale: lo script
   girerà una manciata di volte, e il prezzo è pagato dalla loquacità di `recon`.
-  `scripts/tests/setup-releases.test.sh` copre solo i file che `legacy` e
-  `cleanup` archiviano, copiano e cancellano, con uno stub al posto del module
+  `scripts/tests/setup-releases.test.sh` copre quel controllo e i file che `legacy`
+  e `cleanup` archiviano, copiano e cancellano, con uno stub al posto del module
   dello smoke test. La suite completa esiste per lo smoke test della Release, che
   gira a ogni deploy di ogni progetto (vedi sotto).
 
