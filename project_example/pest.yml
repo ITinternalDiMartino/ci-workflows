@@ -18,6 +18,6 @@ jobs:
     with:
       # la versione del PHP del dominio: va allineata al server
       php-versions: '["8.4"]'
-      # database: pgsql   # default mysql
+      # database: mariadb   # oppure pgsql, default mysql
     secrets:
       GH_TOKEN: ${{ secrets.GH_TOKEN }}
