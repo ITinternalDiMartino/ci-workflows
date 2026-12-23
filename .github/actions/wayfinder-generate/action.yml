@@ -3,8 +3,9 @@ description: >-
   Generates the TypeScript files of Laravel Wayfinder, which are gitignored and
   without which the imports from @/actions and @/routes do not resolve. Skips
   everything, PHP and Composer included, when the project does not require
-  laravel/wayfinder. Runs after private-deps-auth (or node-install), since
-  composer install may need the private dependencies.
+  laravel/wayfinder. Authenticates Composer by itself with the given token, even
+  when private-deps-auth or node-install already ran in the job: setup-php
+  replaces the token they configured.
 
 inputs:
   php-version:
@@ -15,6 +16,10 @@ inputs:
     description: "\"false\" salta la generazione anche se il progetto usa Wayfinder"
     required: false
     default: "true"
+  token:
+    description: "Token con lettura sui repository privati dell'organizzazione"
+    required: false
+    default: ""
 
 runs:
   using: composite
@@ -44,6 +49,14 @@ runs:
       with:
         php-version: ${{ inputs.php-version }}
         coverage: none
+
+    # Va dopo setup-php, che scrive in Composer il token del job: quel token legge solo
+    # il repository corrente, e i pacchetti privati risponderebbero 404.
+    - name: Configure authentication for private dependencies
+      if: ${{ steps.wayfinder.outputs.enabled == 'true' }}
+      uses: ITinternalDiMartino/ci-workflows/.github/actions/private-deps-auth@main
+      with:
+        token: ${{ inputs.token }}
 
     - name: Install composer dependencies
       if: ${{ steps.wayfinder.outputs.enabled == 'true' }}
