@@ -60,6 +60,7 @@ jobs:
         with:
           php-version: ${{ inputs.php-version }}
           enabled: ${{ inputs.generate-wayfinder }}
+          token: ${{ secrets.GH_TOKEN }}
 
       - name: Build frontend
         env:
