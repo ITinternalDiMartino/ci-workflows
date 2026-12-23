@@ -94,7 +94,10 @@ jobs:
       # Lo script gira nell'action con sh: shellcheck lo legge come POSIX sh, e la
       # suite lo lancia con dash.
       - name: Lint the script and its suite
-        run: shellcheck -s sh scripts/dependabot-checks-verdict.sh scripts/tests/dependabot-checks-verdict.test.sh
+        run: shellcheck -s sh scripts/dependabot-checks-list.sh scripts/tests/dependabot-checks-list.test.sh scripts/dependabot-checks-verdict.sh scripts/tests/dependabot-checks-verdict.test.sh
 
       - name: Run the suite
         run: scripts/tests/dependabot-checks-verdict.test.sh
+
+      - name: Run the checks list suite
+        run: scripts/tests/dependabot-checks-list.test.sh

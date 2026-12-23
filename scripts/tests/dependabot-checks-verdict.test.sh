@@ -1,8 +1,7 @@
 #!/bin/sh
 # Suite di scripts/dependabot-checks-verdict.sh.
 #
-# Ogni caso passa allo script il JSON di 'gh pr checks --json name,bucket,workflow'
-# e controlla il verdetto stampato e l'exit code.
+# Ogni caso passa allo script una lista [{name, bucket, workflow}] e controlla il verdetto stampato e l'exit code.
 #
 # Uso: scripts/tests/dependabot-checks-verdict.test.sh
 # Ambiente:
