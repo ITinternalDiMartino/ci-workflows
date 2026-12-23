@@ -14,9 +14,14 @@ on:
         default: "22"
         type: string
       database:
-        description: "Database dei test: mysql o pgsql"
+        description: "Database dei test: mysql, mariadb o pgsql"
         required: false
         default: "mysql"
+        type: string
+      mariadb-version:
+        description: "Versione dell'immagine mariadb, usata solo con database mariadb"
+        required: false
+        default: "11"
         type: string
       postgres-version:
         description: "Versione dell'immagine postgres, usata solo con database pgsql"
@@ -57,6 +62,19 @@ jobs:
           --health-timeout=5s
           --health-retries=5
           --health-start-period=30s
+      mariadb:
+        image: ${{ inputs.database == 'mariadb' && format('mariadb:{0}', inputs.mariadb-version) || '' }}
+        env:
+          MARIADB_DATABASE: tests
+          MARIADB_ALLOW_EMPTY_ROOT_PASSWORD: yes
+        ports:
+          - "3306:3306"
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+          --health-start-period=30s
       postgres:
         image: ${{ inputs.database == 'pgsql' && format('postgres:{0}', inputs.postgres-version) || '' }}
         env:
@@ -75,7 +93,8 @@ jobs:
     # A livello di job e non sul solo step dei test: anche migrate deve vederle,
     # altrimenti legge il DB_HOST di .env.example, che sul runner non esiste.
     env:
-      DB_CONNECTION: ${{ inputs.database }}
+      # mariadb usa la connessione mysql: la connessione mariadb esiste solo da Laravel 11.
+      DB_CONNECTION: ${{ inputs.database == 'mariadb' && 'mysql' || inputs.database }}
       DB_HOST: 127.0.0.1
       DB_PORT: ${{ inputs.database == 'pgsql' && '5432' || '3306' }}
       DB_DATABASE: tests
