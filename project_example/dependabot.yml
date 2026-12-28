@@ -7,6 +7,9 @@
 #   Il caller dependabot-merge-when-green unisce le minor e patch con i check verdi.
 # - Tenere solo gli ecosistemi di cui il progetto ha i manifest: npm con
 #   package.json, composer con composer.json. github-actions resta sempre.
+# - Le major di typescript sono ignorate: dev-standards accetta solo TypeScript 5, e
+#   con una major diversa npm ci fallisce. Il blocco ignore va tolto quando
+#   dev-standards accetta la nuova major (dev-standards#120).
 # - Nessun target-branch: le PR vanno sul branch di default del repository
 #   (dev nei progetti che lo hanno, altrimenti main).
 # - Nessun blocco registries: Dependabot raggiunge i pacchetti privati tramite la
@@ -28,6 +31,10 @@ updates:
         applies-to: security-updates
         patterns:
           - "*"
+    ignore:
+      - dependency-name: typescript
+        update-types:
+          - version-update:semver-major
 
   - package-ecosystem: composer
     directory: "/"
